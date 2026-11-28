@@ -1,0 +1,8 @@
+{
+  "name": "V2",
+  "description": "KHALED - Encrypted Local VPN Internet Sharing \u0026 Hotspot Gateway",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
