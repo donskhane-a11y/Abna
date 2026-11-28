@@ -189,6 +189,7 @@ fun HomeScreen(
                 autoConnectWhenWifiReady = false
                 if (NetworkUtils.hasWifiDirectPermissions(context)) {
                     viewModel.startServer(context)
+                    onShowConnectInterstitial()
                 } else {
                     wifiPermLauncher.launch(NetworkUtils.requiredWifiDirectPermissions())
                 }

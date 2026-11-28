@@ -35,6 +35,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.NetworkUtils
 import com.example.viewmodel.VpnShareViewModel
+import com.wortise.ads.WortiseSdk
 
 class MainActivity : ComponentActivity() {
 
@@ -42,6 +43,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!WortiseSdk.isInitialized) {
+            WortiseAdManager.initialize(this)
+        }
         WortiseAdManager.attachActivity(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -58,6 +62,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        WortiseAdManager.onActivityStarted(this)
     }
 
     override fun onDestroy() {
