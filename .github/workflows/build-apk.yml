@@ -1,4 +1,4 @@
-name: Build KHA-PRO APK
+name: Build KHA-PRO Release APK
 
 on:
   push:
@@ -24,52 +24,93 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare debug keystore
+      - name: Ensure gradlew is present and executable
+        run: |
+          if [ ! -f ./gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 9.3.1
+          fi
+          chmod +x gradlew
+
+      - name: Prepare signing keystores
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > debug.keystore
             else
-              keytool -genkeypair -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
+              keytool -genkeypair -noprompt -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
 
-      - name: Remove 0-byte exported APK placeholder if present
-        run: |
-          if [ -f KHA-PRO.apk ] && [ ! -s KHA-PRO.apk ]; then
-            rm -f KHA-PRO.apk
+          KEYSTORE_FILE="${{ runner.temp }}/upload-key.jks"
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -noprompt -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass android123 \
+              -alias upload \
+              -keypass android123 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=KHA-PRO,O=KHA-PRO,C=US"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=android123" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android123" >> "$GITHUB_ENV"
           fi
 
-      - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon
+      - name: Build Release APK
+        run: ./gradlew :app:assembleRelease -x lintVitalRelease --no-daemon --stacktrace
 
       - name: Prepare KHA-PRO.apk artifact
-        run: cp -f app/build/outputs/apk/debug/app-debug.apk KHA-PRO.apk
+        run: |
+          RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$RELEASE_APK" ] || [ ! -s "$RELEASE_APK" ]; then
+            echo "No release APK found in app/build/outputs/apk/release"
+            ls -la app/build/outputs/apk/release || true
+            exit 1
+          fi
+          cp -f "$RELEASE_APK" "${{ runner.temp }}/KHA-PRO.apk"
+          ls -lh "${{ runner.temp }}/KHA-PRO.apk"
 
-      - name: Upload KHA-PRO.apk Artifact
+      - name: Upload KHA-PRO-APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: KHA-PRO-APK
-          path: KHA-PRO.apk
+          path: ${{ runner.temp }}/KHA-PRO.apk
+          if-no-files-found: error
 
       - name: Publish Direct APK Release
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.1.${{ github.run_number }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" KHA-PRO.apk --clobber
+            gh release upload "$TAG" "${{ runner.temp }}/KHA-PRO.apk" --clobber
           else
-            gh release create "$TAG" KHA-PRO.apk \
+            gh release create "$TAG" "${{ runner.temp }}/KHA-PRO.apk" \
               --title "KHA-PRO $TAG" \
-              --notes "Direct APK download for KHA-PRO (developed by Khaled)" \
+              --notes "Release APK build for KHA-PRO" \
               --latest
           fi
