@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import com.wortise.ads.AdError
+import com.wortise.ads.AdSettings
 import com.wortise.ads.RevenueData
 import com.wortise.ads.WortiseSdk
 import com.wortise.ads.appopen.AppOpenAd
@@ -57,6 +58,7 @@ object WortiseAdManager {
         if (isSdkInitialized || isInitializing) return
         isInitializing = true
         try {
+            AdSettings.testEnabled = false
             WortiseSdk.initialize(context.applicationContext, WORTISE_APP_ID) {
                 mainHandler.post {
                     isSdkInitialized = true
